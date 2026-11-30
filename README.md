@@ -1,5 +1,7 @@
 # Event Relay
 
+[![Coverage Status](https://coveralls.io/repos/github/prophet-99/event-relay-backend/badge.svg?branch=main)](https://coveralls.io/github/prophet-99/event-relay-backend?branch=main)
+
 > A FastAPI backend for managing multi-channel notification delivery workflows.
 
 Event Relay is designed to manage user notifications across delivery channels
