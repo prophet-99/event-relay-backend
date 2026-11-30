@@ -1,14 +1,13 @@
-import os
 from collections.abc import Generator
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-DEFAULT_DATABASE_URL = "sqlite+pysqlite:///./schedule.db"
+from app.settings.app_settings import get_app_settings
 
 
 def get_database_url() -> str:
-    return os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
+    return get_app_settings().database_url
 
 
 DATABASE_URL = get_database_url()

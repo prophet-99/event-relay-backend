@@ -10,6 +10,11 @@ wheels/
 .venv
 .env
 
+# Test coverage artifacts
+.coverage
+coverage.xml
+htmlcov/
+
 # Local agent instructions
 AGENTS.md
 

@@ -56,7 +56,7 @@ Development mounts `src/` for FastAPI reload, exposes the API on port 8000 and
 exposes LocalStack only on `127.0.0.1:4566`.
 
 ```bash
-docker compose -f docker-compose-dev.yml up --build
+./docker/dev-up.sh
 ```
 
 Check the API at [http://localhost:8000/api/v1/health](http://localhost:8000/api/v1/health).
@@ -65,11 +65,12 @@ Its SQLite data is stored in the `dev-sqlite` Docker volume.
 ### QA
 
 QA runs an immutable application image, FastAPI on port 8000, both workers and
-an internal LocalStack/SQS instance. It uses a SQLite volume separate from
-development and intentionally does not expose LocalStack to the host.
+a LocalStack/SQS instance. It uses a SQLite volume separate from development
+and exposes LocalStack only on `127.0.0.1:4566` for local inspection through
+the LocalStack web application.
 
 ```bash
-docker compose -f docker-compose-qa.yml up --build
+./docker/qa-up.sh
 docker compose -f docker-compose-qa.yml down --volumes
 ```
 
@@ -77,8 +78,8 @@ docker compose -f docker-compose-qa.yml down --volumes
 
 Production does not include LocalStack. The deployment environment must supply
 `AWS_REGION`, `SQS_QUEUE_URL`, `JWT_SECRET_KEY` and AWS credentials through its
-normal credential provider or the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
-and optional `AWS_SESSION_TOKEN` environment variables. SQLite remains in the persistent
+normal credential provider or the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
+environment variables. SQLite remains in the persistent
 `prod-sqlite` volume only until the PostgreSQL migration phase.
 
 ```bash

@@ -27,24 +27,24 @@ from src.workers.outbox_publisher_worker import run_orchestrator_once
 
 
 def test_get_message_from_sqs_and_send_notification(
-    db_session: Session, existing_outbox_event: OutboxEvent
+    db_session: Session,
+    existing_outbox_event: OutboxEvent,
+    sqs_test_queue_url: str,
 ) -> None:
     app_settings = get_app_settings()
     sqs_client = create_sqs_client(
         config=SQSClientConfig(
             region_name=app_settings.aws_region,
             endpoint_url=app_settings.sqs_endpoint_url,
+            aws_access_key_id=app_settings.aws_access_key_id,
+            aws_secret_access_key=app_settings.aws_secret_access_key,
         )
     )
     sqs_publisher: OutboxEventPublisher = SQSOutboxEventPublisher(
-        sqs_client=sqs_client, queue_url=app_settings.sqs_queue_url
+        sqs_client=sqs_client, queue_url=sqs_test_queue_url
     )
     sqs_consumer = SQSOutboxEventConsumer(
-        sqs_client=sqs_client, queue_url=app_settings.sqs_queue_url
-    )
-    # TODO: Use a dedicated SQS test queue managed by a pytest fixture.
-    sqs_client.purge_queue(
-        QueueUrl=app_settings.sqs_queue_url,
+        sqs_client=sqs_client, queue_url=sqs_test_queue_url
     )
     event_dispatcher = EventDispatcher(
         handlers={
@@ -67,7 +67,7 @@ def test_get_message_from_sqs_and_send_notification(
     assert notification_db.status == NotificationStatus.SENT
 
     sqs_response = sqs_client.receive_message(
-        QueueUrl=app_settings.sqs_queue_url,
+        QueueUrl=sqs_test_queue_url,
         MaxNumberOfMessages=1,
         WaitTimeSeconds=1,
     )

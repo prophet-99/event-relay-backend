@@ -7,15 +7,14 @@ services:
       target: production
     command: fastapi run src/app/main.py --host 0.0.0.0 --port 8000
     environment:
-      DATABASE_URL: sqlite+pysqlite:////app/data/schedule.db
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in the deployment environment}
       AWS_REGION: ${AWS_REGION:?Set AWS_REGION in the deployment environment}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       SQS_QUEUE_URL: ${SQS_QUEUE_URL:?Set SQS_QUEUE_URL in the deployment environment}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in the deployment environment}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     ports:
       - "8000:8000"
     volumes:
@@ -33,15 +32,14 @@ services:
       target: production
     command: outbox-publisher
     environment:
-      DATABASE_URL: sqlite+pysqlite:////app/data/schedule.db
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in the deployment environment}
       AWS_REGION: ${AWS_REGION:?Set AWS_REGION in the deployment environment}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       SQS_QUEUE_URL: ${SQS_QUEUE_URL:?Set SQS_QUEUE_URL in the deployment environment}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in the deployment environment}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     volumes:
       - prod-sqlite:/app/data
     depends_on:
@@ -56,15 +54,14 @@ services:
       target: production
     command: notification-delivery
     environment:
-      DATABASE_URL: sqlite+pysqlite:////app/data/schedule.db
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in the deployment environment}
       AWS_REGION: ${AWS_REGION:?Set AWS_REGION in the deployment environment}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       SQS_QUEUE_URL: ${SQS_QUEUE_URL:?Set SQS_QUEUE_URL in the deployment environment}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in the deployment environment}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     volumes:
       - prod-sqlite:/app/data
     depends_on:

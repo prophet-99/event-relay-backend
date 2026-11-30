@@ -54,6 +54,8 @@ def main() -> None:
         config=SQSClientConfig(
             region_name=app_settings.aws_region,
             endpoint_url=app_settings.sqs_endpoint_url,
+            aws_access_key_id=app_settings.aws_access_key_id,
+            aws_secret_access_key=app_settings.aws_secret_access_key,
         )
     )
     sqs_publisher: OutboxEventPublisher = SQSOutboxEventPublisher(

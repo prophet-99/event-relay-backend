@@ -16,6 +16,7 @@ pytest_plugins = (
     "tests.fixtures.users",
     "tests.fixtures.outbox_events",
     "tests.fixtures.notifications",
+    "tests.fixtures.sqs",
 )
 
 

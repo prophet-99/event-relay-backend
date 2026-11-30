@@ -4,7 +4,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class _AppSettings(BaseSettings):
+    database_url: str
     aws_region: str
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: str | None = None
     sqs_endpoint_url: str | None = None
     sqs_queue_url: str
     jwt_secret_key: str

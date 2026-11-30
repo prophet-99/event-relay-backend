@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    name: Quality and tests
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite+pysqlite:////tmp/event-relay-ci.db
+      AWS_REGION: us-west-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      SQS_ENDPOINT_URL: http://localhost:4566
+      # Tests create their own queue through sqs_test_queue_url. Settings still
+      # requires this value, so it must never be used as a real queue URL.
+      SQS_QUEUE_URL: required-by-settings-not-used-by-tests
+      JWT_SECRET_KEY: ci-test-secret
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: "60"
+    services:
+      localstack:
+        image: localstack/localstack:2026.08.3
+        env:
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+          SERVICES: sqs
+          DEFAULT_REGION: us-west-1
+          SQS_ENDPOINT_STRATEGY: path
+        ports:
+          - 4566:4566
+        options: >-
+          --health-cmd "curl --fail http://localhost:4566/_localstack/health"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Test with coverage
+        run: uv run coverage run -m pytest
+
+      - name: Generate coverage report
+        run: uv run coverage xml
+
+      - name: Upload coverage to Coveralls
+        uses: coverallsapp/github-action@v2
+        env:
+          COVERALLS_REPO_TOKEN: ${{ secrets.COVERALLS_REPO_TOKEN }}
+        with:
+          file: coverage.xml
+          format: cobertura
