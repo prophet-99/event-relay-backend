@@ -1,6 +1,14 @@
 name: event-relay-prod
 
 services:
+  migrate:
+    build:
+      context: .
+      target: production
+    command: alembic upgrade head
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in the deployment environment}
+
   api:
     build:
       context: .
@@ -17,8 +25,9 @@ services:
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
     ports:
       - "8000:8000"
-    volumes:
-      - prod-sqlite:/app/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/api/v1/health').read()"]
       interval: 5s
@@ -40,14 +49,11 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in the deployment environment}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
-    volumes:
-      - prod-sqlite:/app/data
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
     stop_grace_period: 70s
-
   notification-delivery:
     build:
       context: .
@@ -62,13 +68,9 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in the deployment environment}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
-    volumes:
-      - prod-sqlite:/app/data
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
     stop_grace_period: 70s
 
-volumes:
-  prod-sqlite:

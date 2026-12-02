@@ -81,8 +81,8 @@ docker compose -f docker-compose-qa.yml down --volumes
 Production does not include LocalStack. The deployment environment must supply
 `AWS_REGION`, `SQS_QUEUE_URL`, `JWT_SECRET_KEY` and AWS credentials through its
 normal credential provider or the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
-environment variables. SQLite remains in the persistent
-`prod-sqlite` volume only until the PostgreSQL migration phase.
+environment variables. `DATABASE_URL` must point to the managed PostgreSQL
+instance used by the deployment.
 
 ```bash
 docker compose -f docker-compose-prod.yml up --build -d
