@@ -43,6 +43,7 @@ source = ["app", "workers"]
 
 [tool.coverage.report]
 show_missing = true
+fail_under = 80
 
 [tool.coverage.xml]
 output = "coverage.xml"

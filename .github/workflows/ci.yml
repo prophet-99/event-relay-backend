@@ -60,6 +60,9 @@ jobs:
       - name: Test with coverage
         run: uv run coverage run -m pytest
 
+      - name: Enforce minimum coverage
+        run: uv run coverage report
+
       - name: Generate coverage report
         run: uv run coverage xml
 

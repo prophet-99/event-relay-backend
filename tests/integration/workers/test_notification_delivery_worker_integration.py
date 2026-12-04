@@ -22,8 +22,8 @@ from app.outbox_events.infrastructure.sqs.client import (
 )
 from app.outbox_events.models import OutboxEvent
 from app.settings.app_settings import get_app_settings
-from src.workers.notification_delivery_worker import run_listener_once
-from src.workers.outbox_publisher_worker import run_orchestrator_once
+from workers.notification_delivery_worker import run_listener_once
+from workers.outbox_publisher_worker import run_orchestrator_once
 
 
 def test_get_message_from_sqs_and_send_notification(
