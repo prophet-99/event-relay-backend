@@ -2,110 +2,264 @@
 
 [![Coverage Status](https://coveralls.io/repos/github/prophet-99/event-relay-backend/badge.svg?branch=main)](https://coveralls.io/github/prophet-99/event-relay-backend?branch=main)
 
-> A FastAPI backend for managing multi-channel notification delivery workflows.
+Event Relay is a FastAPI backend for authenticated, multi-channel notification
+delivery. It persists notification work, publishes it through an outbox, and
+delivers it asynchronously with dedicated workers.
 
-Event Relay is designed to manage user notifications across delivery channels
-with explicit delivery states, retries, traceability and asynchronous
-processing capabilities.
+## Stack
 
-## Current stack
-
-- **FastAPI** — REST API and dependency management
-- **Pydantic** — request and response validation
-- **SQLAlchemy** — persistence layer
-- **SQLite** — local relational database during the first iterations
+- **FastAPI** and **Pydantic** — HTTP API and validation.
+- **SQLAlchemy** and **PostgreSQL** — persistence.
+- **Alembic** — versioned database migrations.
+- **Amazon SQS** — asynchronous delivery transport.
+- **LocalStack** — local SQS emulation in Development and QA.
+- **Docker Compose** — reproducible Development, QA, and Production-like environments.
+- **uv**, **Ruff**, **pytest**, **Coverage**, and **Coveralls** — dependencies and quality checks.
 
 ## Architecture
 
-The project follows a **feature-oriented modular monolith**. Each feature is
-organized around explicit responsibilities:
+The project is a feature-oriented modular monolith. HTTP concerns remain in
+routers, application rules in services and handlers, and infrastructure details
+in adapters.
 
 ```text
-src/app/
-├── api/            # API versioning and route composition
-├── db/             # Engine, sessions and ORM base
-├── users/          # User models, schemas, services and routes
-├── schedules/      # Schedule models, schemas, services and routes
-├── notifications/  # Notification domain and delivery lifecycle (in progress)
-├── exceptions/     # Shared exception handling
-└── main.py         # Application composition and lifespan
+src/
+├── app/
+│   ├── api/             # API composition and health endpoint
+│   ├── auth/            # Authentication use cases and HTTP boundary
+│   ├── db/              # SQLAlchemy engine, sessions, ORM base
+│   ├── notifications/   # Notification lifecycle and delivery handler
+│   ├── outbox_events/   # Transactional outbox and SQS adapters
+│   ├── schedules/       # User schedules
+│   ├── security/        # JWT and password infrastructure
+│   └── users/           # User CRUD
+└── workers/
+    ├── outbox_publisher_worker.py
+    └── notification_delivery_worker.py
 ```
 
-HTTP concerns stay in routers, business rules belong in services, and database
-mapping remains in models. The platform is structured to support external
-delivery providers, retry policies, SQS workers, authentication, Docker,
-testing and database migrations.
+The observable delivery path is:
 
-## Run locally
+```text
+API → PostgreSQL notification + outbox event → outbox publisher → SQS
+    → notification-delivery worker → notification state
+```
+
+See [the event-state flow](docs/EVENT_STATE_FLOW.md) and
+[security notes](docs/SECURITY.md) for the detailed state and security rules.
+
+## Prerequisites
+
+- Python version from `.python-version`.
+- [uv](https://docs.astral.sh/uv/).
+- Docker Desktop for Development, QA, LocalStack, and PostgreSQL.
+- A LocalStack authentication token for Development and QA.
+
+## Environment configuration
+
+Create the local environment file:
 
 ```bash
-uv sync
-uv run fastapi dev src/app/main.py
+cp .env.example .env
 ```
 
-The API is then available at [http://127.0.0.1:8000](http://127.0.0.1:8000).
+Configure these values in `.env`:
 
-## Docker environments
+| Group | Variables | Purpose |
+| --- | --- | --- |
+| PostgreSQL | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Initializes the local Dev/QA PostgreSQL container. |
+| Application database | `DATABASE_URL` | Used by local CLI tools and direct local execution. Docker services derive an internal URL using the `postgres` service name. |
+| AWS/SQS | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `SQS_QUEUE_URL` | SQS client configuration. |
+| LocalStack | `LOCALSTACK_AUTH_TOKEN`, `SQS_QUEUE_NAME`, `SQS_ENDPOINT_URL` | Required only in Development and QA. The startup scripts discover and write `SQS_QUEUE_URL`. |
+| JWT | `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | Authentication configuration. |
 
-All environments run the same three application processes: the FastAPI API,
-the outbox publisher and the notification-delivery worker. Copy `.env.example`
-to `.env` and provide your LocalStack token and JWT secret before using the
-development or QA environments.
+Never commit `.env`, real AWS credentials, JWT secrets, or LocalStack tokens.
 
-### Development
+## Development
 
-Development mounts `src/` for FastAPI reload, exposes the API on port 8000 and
-exposes LocalStack only on `127.0.0.1:4566`.
+The Development environment mounts `src/` for FastAPI reload and starts:
+
+- PostgreSQL on `127.0.0.1:5432`;
+- LocalStack/SQS on `127.0.0.1:4566`;
+- the `migrate` one-shot service;
+- the API on `http://localhost:8000`;
+- the outbox publisher and notification-delivery workers.
 
 ```bash
 ./docker/dev-up.sh
 ```
 
-Check the API at [http://localhost:8000/api/v1/health](http://localhost:8000/api/v1/health).
-Its SQLite data is stored in the `dev-sqlite` Docker volume.
+The script waits for health checks, applies pending Alembic migrations, and
+discovers the LocalStack queue URL into `.env`.
 
-### QA
+Check the API:
 
-QA runs an immutable application image, FastAPI on port 8000, both workers and
-a LocalStack/SQS instance. It uses a SQLite volume separate from development
-and exposes LocalStack only on `127.0.0.1:4566` for local inspection through
-the LocalStack web application.
+```bash
+curl http://localhost:8000/api/v1/health
+```
+
+Stop Development without deleting persistent volumes:
+
+```bash
+docker compose --env-file .env -f docker-compose-dev.yml down
+```
+
+## QA
+
+QA uses immutable application images, a PostgreSQL volume distinct from
+Development, LocalStack/SQS, and both workers.
 
 ```bash
 ./docker/qa-up.sh
-docker compose -f docker-compose-qa.yml down --volumes
 ```
 
-### Production
+Development and QA expose the same host ports, so run one at a time on a local
+machine. Stop QA while preserving its volumes:
 
-Production does not include LocalStack. The deployment environment must supply
-`AWS_REGION`, `SQS_QUEUE_URL`, `JWT_SECRET_KEY` and AWS credentials through its
-normal credential provider or the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
-environment variables. `DATABASE_URL` must point to the managed PostgreSQL
-instance used by the deployment.
+```bash
+docker compose --env-file .env -f docker-compose-qa.yml down
+```
+
+To remove QA data as well, use the intentionally destructive command:
+
+```bash
+docker compose --env-file .env -f docker-compose-qa.yml down --volumes
+```
+
+## Production
+
+Production does not run LocalStack or PostgreSQL. The deployment platform must
+provide a managed PostgreSQL `DATABASE_URL`, real AWS/SQS configuration, and
+JWT settings. The `migrate` service applies `alembic upgrade head` before the
+API starts; workers wait for the API health check.
+
+Required deployment variables:
+
+```text
+DATABASE_URL
+AWS_REGION
+SQS_QUEUE_URL
+JWT_SECRET_KEY
+```
+
+AWS credentials are normally supplied by the platform credential provider. If
+that is not available, provide `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` as deployment secrets.
 
 ```bash
 docker compose -f docker-compose-prod.yml up --build -d
 docker compose -f docker-compose-prod.yml logs -f
 ```
 
-Do not commit `.env` or deployment secrets. Stop an environment with its
-matching `docker compose -f <file> down` command.
+## Database migrations
 
-### SQS integration-test isolation
+Alembic is the source of truth for the PostgreSQL schema. The application does
+not call `create_all()` at startup.
 
-The existing SQS integration tests use the queue configured in the process
-environment. Do not run them against a live development stack, whose delivery
-worker consumes from that queue. Until the dedicated pytest queue is introduced
-in the test-coverage phase, run those tests against an isolated LocalStack
-instance and queue.
+Development and QA run `alembic upgrade head` through their `migrate` Compose
+service. The equivalent explicit commands for Development are:
 
-## Delivery lifecycle
+```bash
+# Apply pending revisions.
+docker compose --env-file .env -f docker-compose-dev.yml run --rm migrate
 
-The notification module models queueing, active processing, scheduled retries,
-terminal failures, successful delivery, cancellation and retry traceability.
-Asynchronous queue processing will be integrated through SQS workers.
+# Show the database revision.
+docker compose --env-file .env -f docker-compose-dev.yml run --rm migrate alembic current
 
----
+# Compare SQLAlchemy models with the current database schema.
+docker compose --env-file .env -f docker-compose-dev.yml run --rm migrate alembic check
+```
 
-Built for reliable notification delivery.
+Generate a migration only after changing a SQLAlchemy model, then inspect the
+generated `upgrade()` and `downgrade()` before applying it:
+
+```bash
+docker compose --env-file .env -f docker-compose-dev.yml run --rm migrate \
+  alembic revision --autogenerate -m "describe schema change"
+```
+
+Rollback the most recent revision only after assessing data loss:
+
+```bash
+docker compose --env-file .env -f docker-compose-dev.yml run --rm migrate \
+  alembic downgrade -1
+```
+
+`downgrade` can be destructive. For example, dropping a new column preserves
+the rows but permanently removes every value stored in that column. Verify
+rollbacks against an isolated temporary database before using them in a shared
+environment.
+
+For an existing database created before Alembic, use `alembic stamp head` only
+after confirming that its schema matches the baseline. `stamp` records the
+revision; it does not create or alter tables.
+
+## Local commands and quality
+
+Install dependencies:
+
+```bash
+uv sync
+```
+
+Run static checks:
+
+```bash
+uv run ruff check .
+```
+
+The full test suite needs LocalStack available on `localhost:4566`; start
+Development first with `./docker/dev-up.sh`.
+
+```bash
+uv run pytest
+```
+
+Measure and enforce line coverage:
+
+```bash
+uv run coverage erase
+uv run coverage run -m pytest
+uv run coverage report
+```
+
+Coverage must remain at or above **80%**. The report reads `.coverage`, prints
+the result, and exits with an error below the threshold. Generate the Cobertura
+report consumed by Coveralls with:
+
+```bash
+uv run coverage xml
+```
+
+## Continuous integration
+
+GitHub Actions runs on pushes and pull requests targeting `main`:
+
+```text
+uv sync --frozen
+→ Ruff
+→ pytest under Coverage
+→ 80% coverage gate
+→ Cobertura XML
+→ Coveralls upload
+```
+
+The workflow starts a LocalStack service and requires these repository secrets:
+
+```text
+COVERALLS_REPO_TOKEN
+LOCALSTACK_AUTH_TOKEN
+```
+
+## Design decisions
+
+- **Transactional outbox:** notification persistence and the event to publish
+  share the database transaction, avoiding lost publication work.
+- **Dedicated workers:** HTTP requests do not wait for delivery; workers publish
+  outbox events and consume SQS messages independently.
+- **LocalStack only outside Production:** Development and QA emulate SQS while
+  Production targets AWS.
+- **Alembic instead of startup schema creation:** database evolution is
+  reviewed, versioned, reproducible, and reversible when the change permits it.
+- **Coverage as a quality gate:** the 80% line-coverage threshold protects the
+  tested behavior in local development and CI.
